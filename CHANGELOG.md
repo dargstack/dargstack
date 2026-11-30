@@ -1,3 +1,9 @@
+## [4.26.4](https://github.com/dargstack/dargstack/compare/v4.26.3...v4.26.4) (2026-11-30)
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([ec4b610](https://github.com/dargstack/dargstack/commit/ec4b610fdb91c4d0a430de90349c99871e44afba))
+
 ## [4.26.3](https://github.com/dargstack/dargstack/compare/v4.26.2...v4.26.3) (2026-11-25)
 
 ### Bug Fixes
