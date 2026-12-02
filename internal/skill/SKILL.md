@@ -241,13 +241,13 @@ Deploy with `--profiles <name>`.
 `inspect` is a deprecated alias of `audit`.
 
 **Global flags:** `-e/--environment` (development|production; or `DARGSTACK_ENVIRONMENT`), `-d/--dry-run`, `--platform`, `-p/--profiles` (or `COMPOSE_PROFILES`; `--profiles unlabeled` includes unlabeled services), `-s/--services`, `-c/--configuration`, `-f/--format` (table|json), `-n/--no-interaction`, `-o/--offline`, `-l/--log-level`.
-**Deploy flags:** `-a/--all` (ignore profile/service filters), `--force` (remove stack first), `-t/--tag` and `--major` (production).
+**Deploy flags:** `-a/--all` (ignore profile/service filters), `--force` (remove stack first), `-t/--tag` and `--major <N>` (production).
 
 **Production deploy** (`-e production`) additionally:
 - checks out the latest git tag on `environment.production.branch` (or `-t`/`environment.production.tag`) in the stack dir; blocks on uncommitted tracked changes
 - rewrites `file:` secrets to `external: true`, strips `dargstack.development.*` labels, and remaps dev bind-mount paths to mirrored prod paths
 - requires all env vars and secrets set; blocks on `insecure_default`/third-party placeholders
-- includes production-only services; blocks a major version bump unless `--major`
+- includes production-only services; blocks a major version change unless `--major <N>` names the major being deployed
 - makes every Swarm node a service may run on pull its image through one-off `global-job` services named `<stack>_pull-<n>` (removed afterwards), blocking when a node rejects the pull, no node matches the placement constraints, or pulls exceed 15 minutes; dry runs instead only ask the registry from the deploying node (skipped for images present there); `--offline` skips both checks
 
 ## Platform Overrides

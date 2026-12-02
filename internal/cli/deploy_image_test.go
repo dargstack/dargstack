@@ -296,7 +296,7 @@ func TestResolveDeployTagExplicitFlag(t *testing.T) {
 	}()
 
 	deployTag = "v2.0.0"
-	deployMajor = false
+	deployMajor = noMajor
 	offline = false
 	stackDir = dir
 
@@ -328,7 +328,7 @@ func TestResolveDeployTagPinnedConfig(t *testing.T) {
 	}()
 
 	deployTag = ""
-	deployMajor = false
+	deployMajor = noMajor
 	offline = false
 	cfg = &config.Config{
 		Environment: config.EnvironmentConfig{
@@ -506,7 +506,7 @@ func TestCheckoutDeployTagChecksOutTag(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = true
+	deployMajor = 1
 	offline = false
 	cfg = &config.Config{}
 	stackDir = dir
@@ -548,7 +548,7 @@ func TestCheckoutDeployTagSkipsCheckoutWhenOffline(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = true
+	deployMajor = 1
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -585,7 +585,7 @@ func TestCheckoutDeployTagRejectsDirtyTree(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = false
+	deployMajor = noMajor
 	offline = false
 	cfg = &config.Config{}
 	stackDir = dir
@@ -843,7 +843,7 @@ func TestResolveDeployTagAutoResolveStaysOnCurrentMajor(t *testing.T) {
 	}()
 
 	deployTag = ""
-	deployMajor = false
+	deployMajor = noMajor
 	offline = true
 	cfg = &config.Config{
 		Environment: config.EnvironmentConfig{
@@ -900,7 +900,7 @@ func TestResolveDeployTagAllowsMajorWithFlag(t *testing.T) {
 	}()
 
 	deployTag = ""
-	deployMajor = true
+	deployMajor = 3
 	offline = true
 	cfg = &config.Config{
 		Environment: config.EnvironmentConfig{
@@ -949,7 +949,7 @@ func TestResolveDeployTagAllowsSameMajor(t *testing.T) {
 	}()
 
 	deployTag = ""
-	deployMajor = false
+	deployMajor = noMajor
 	offline = true
 	cfg = &config.Config{
 		Environment: config.EnvironmentConfig{
@@ -999,7 +999,7 @@ func TestResolveDeployTagExplicitTagBlocksMajorChange(t *testing.T) {
 	}()
 
 	deployTag = "v3.0.0"
-	deployMajor = false
+	deployMajor = noMajor
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1039,7 +1039,7 @@ func TestResolveDeployTagExplicitTagAllowsMajorWithFlag(t *testing.T) {
 	}()
 
 	deployTag = "v3.0.0"
-	deployMajor = true
+	deployMajor = 3
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1082,7 +1082,7 @@ func TestResolveDeployTagBlocksMultiStepMajor(t *testing.T) {
 	}()
 
 	deployTag = "v4.0.0"
-	deployMajor = true
+	deployMajor = 4
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1122,7 +1122,7 @@ func TestResolveDeployTagBlocksUndeterminedCurrentMajor(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = false
+	deployMajor = noMajor
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1159,7 +1159,7 @@ func TestResolveDeployTagAllowsUndeterminedWithMajorFlag(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = true
+	deployMajor = 1
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1193,7 +1193,7 @@ func TestResolveDeployTagAutoNoMajorTagExists(t *testing.T) {
 	}()
 
 	deployTag = ""
-	deployMajor = true
+	deployMajor = 3
 	offline = true
 	cfg = &config.Config{
 		Environment: config.EnvironmentConfig{
@@ -1239,7 +1239,7 @@ func TestResolveDeployTagAllowsDowngradeWithMajor(t *testing.T) {
 	}()
 
 	deployTag = "v1.0.0"
-	deployMajor = true
+	deployMajor = 1
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1274,7 +1274,7 @@ func TestResolveDeployTagNonSemverTagBypassesGuard(t *testing.T) {
 
 	// "latest" isn't semver: the guard can't compute a major for it, so it should deploy as given, with no --major required.
 	deployTag = "latest"
-	deployMajor = false
+	deployMajor = noMajor
 	offline = true
 	cfg = &config.Config{}
 	stackDir = dir
@@ -1285,5 +1285,53 @@ func TestResolveDeployTagNonSemverTagBypassesGuard(t *testing.T) {
 	}
 	if tag != "latest" {
 		t.Errorf("expected literal 'latest', got %s", tag)
+	}
+}
+
+func TestResolveDeployTagRejectsMismatchedMajor(t *testing.T) {
+	dir := t.TempDir()
+	setupGitRepo(t, dir)
+	runGit(t, dir, "tag", "v2.0.0")
+	if err := os.WriteFile(filepath.Join(dir, "file.txt"), []byte("1"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, dir, "add", ".")
+	runGit(t, dir, "commit", "-m", "second")
+	runGit(t, dir, "tag", "v3.0.0")
+	runGit(t, dir, "checkout", "--detach", "v2.0.0")
+
+	origDeployTag := deployTag
+	origDeployMajor := deployMajor
+	origOffline := offline
+	origCfg := cfg
+	origStackDir := stackDir
+	defer func() {
+		deployTag = origDeployTag
+		deployMajor = origDeployMajor
+		offline = origOffline
+		cfg = origCfg
+		stackDir = origStackDir
+	}()
+
+	offline = true
+	cfg = &config.Config{}
+	stackDir = dir
+
+	for _, tc := range []struct {
+		name  string
+		tag   string
+		major int
+	}{
+		{"explicit tag, other major", "v3.0.0", 4},
+		{"explicit tag, current major", "v3.0.0", 2},
+		{"auto-resolve, skipped major", "", 4},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			deployTag = tc.tag
+			deployMajor = tc.major
+			if tag, err := resolveDeployTag(); err == nil {
+				t.Fatalf("expected error for --major %d, got tag %s", tc.major, tag)
+			}
+		})
 	}
 }
