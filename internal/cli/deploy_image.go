@@ -41,6 +41,21 @@ func currentTag() string {
 	return strings.TrimSpace(string(out))
 }
 
+// noMajor is the --major value when the flag is not passed.
+const noMajor = -1
+
+// errMajorUndetermined is the reason a deploy needs --major when HEAD carries no semver tag to compare the target against.
+const errMajorUndetermined = "current major version could not be determined (no tagged commit checked out at HEAD)"
+
+// confirmMajor requires --major for a deploy that crosses a major boundary.
+// Callers have already rejected a --major that differs from targetMajor.
+func confirmMajor(targetMajor int, reason string) error {
+	if deployMajor == noMajor {
+		return fmt.Errorf("%s: pass --major %d to confirm", reason, targetMajor)
+	}
+	return nil
+}
+
 func resolveDeployTag() (string, error) {
 	current := currentTag()
 	currentMajor, majorErr := parseMajorVersion(current)
@@ -60,9 +75,13 @@ func resolveDeployTag() (string, error) {
 			return targetTag, nil
 		}
 
+		if deployMajor != noMajor && deployMajor != targetMajor {
+			return "", fmt.Errorf("tag %s is major version v%d, not v%d as passed with --major", targetTag, targetMajor, deployMajor)
+		}
+
 		if !currentDetermined {
-			if !deployMajor {
-				return "", fmt.Errorf("current major version could not be determined (no tagged commit checked out at HEAD): pass --major to confirm this deploy")
+			if err := confirmMajor(targetMajor, errMajorUndetermined); err != nil {
+				return "", err
 			}
 			return targetTag, nil
 		}
@@ -71,13 +90,12 @@ func resolveDeployTag() (string, error) {
 			return targetTag, nil
 		}
 
-		if !deployMajor {
-			return "", fmt.Errorf("deploying %s changes the major version from %s (v%d -> v%d): use --major to confirm", targetTag, current, currentMajor, targetMajor)
+		if err := confirmMajor(targetMajor, fmt.Sprintf("deploying %s changes the major version from %s (v%d -> v%d)", targetTag, current, currentMajor, targetMajor)); err != nil {
+			return "", err
 		}
 
-		if abs(targetMajor-currentMajor) > 1 {
-			nextMajor := currentMajor + signInt(targetMajor-currentMajor)
-			return "", fmt.Errorf("deploying %s skips major version v%d (currently on %s): deploy v%d first", targetTag, nextMajor, current, nextMajor)
+		if err := checkMajorStep(current, currentMajor, targetMajor); err != nil {
+			return "", err
 		}
 
 		return targetTag, nil
@@ -90,30 +108,35 @@ func resolveDeployTag() (string, error) {
 		}
 	}
 
-	if !currentDetermined {
-		if !deployMajor {
-			return "", fmt.Errorf("current major version could not be determined (no tagged commit checked out at HEAD): pass --major to confirm this deploy")
-		}
-		tag, err := latestGitTag(-1)
-		if err != nil {
-			return "", fmt.Errorf("resolve deploy tag from branch %q: %w", cfg.Environment.Production.Branch, err)
-		}
-		return tag, nil
-	}
-
 	targetMajor := currentMajor
-	if deployMajor {
-		targetMajor = currentMajor + 1
+	if deployMajor != noMajor {
+		targetMajor = deployMajor
+		if currentDetermined {
+			if err := checkMajorStep(current, currentMajor, targetMajor); err != nil {
+				return "", err
+			}
+		}
+	} else if !currentDetermined {
+		return "", fmt.Errorf("%s: pass --major with the major version to deploy", errMajorUndetermined)
 	}
 
 	tag, err := latestGitTag(targetMajor)
 	if err != nil {
-		if deployMajor {
+		if deployMajor != noMajor {
 			return "", fmt.Errorf("no v%d.x.x tag found: version v%d has not been released yet", targetMajor, targetMajor)
 		}
 		return "", fmt.Errorf("resolve deploy tag from branch %q: %w, use --tag to set explicitly", cfg.Environment.Production.Branch, err)
 	}
 	return tag, nil
+}
+
+// checkMajorStep rejects a deploy that skips a major version, so that each major's migrations run in order.
+func checkMajorStep(current string, currentMajor, targetMajor int) error {
+	if abs(targetMajor-currentMajor) <= 1 {
+		return nil
+	}
+	nextMajor := currentMajor + signInt(targetMajor-currentMajor)
+	return fmt.Errorf("deploying v%d skips major version v%d (currently on %s): deploy v%d first", targetMajor, nextMajor, current, nextMajor)
 }
 
 func abs(x int) int {
