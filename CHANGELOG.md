@@ -1,3 +1,13 @@
+## [5.0.0-beta.1](https://github.com/dargstack/dargstack/compare/v4.26.4...v5.0.0-beta.1) (2026-12-02)
+
+### ⚠ BREAKING CHANGES
+
+* **deploy:** take the target major version in --major (#181)
+
+### Features
+
+* **deploy:** take the target major version in --major ([#181](https://github.com/dargstack/dargstack/issues/181)) ([000bef2](https://github.com/dargstack/dargstack/commit/000bef2b5bc33d273631430ca13bc152c89da351))
+
 ## [4.26.4](https://github.com/dargstack/dargstack/compare/v4.26.3...v4.26.4) (2026-11-30)
 
 ### Bug Fixes
