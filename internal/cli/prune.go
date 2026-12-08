@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/docker/go-units"
 	"github.com/spf13/cobra"
 
 	"github.com/dargstack/dargstack/v4/internal/audit"
@@ -82,14 +83,19 @@ func offerRuntimeCleanup(executor *docker.Executor, keep []string) {
 func pruneRuntime(executor *docker.Executor, stack string, keep []string) error {
 	var containerOut string
 	var removed int
-	var containerErr, imageErr error
+	var sizeBefore, sizeAfter int64
+	var containerErr, imageErr, sizeErr error
 
 	_ = prompt.Spin("Cleaning up", func(context.Context) error {
 		containerOut, containerErr = executor.Run("container", "prune", "-f")
 		if containerErr != nil {
 			return nil
 		}
+		sizeBefore, sizeErr = docker.ImagesDiskUsage(executor)
 		removed, imageErr = docker.PruneImagesKeeping(executor, keep)
+		if sizeErr == nil {
+			sizeAfter, sizeErr = docker.ImagesDiskUsage(executor)
+		}
 		return nil
 	})
 
@@ -100,10 +106,17 @@ func pruneRuntime(executor *docker.Executor, stack string, keep []string) error 
 		return fmt.Errorf("image cleanup failed: %w", imageErr)
 	}
 
+	images := fmt.Sprintf("removed %d", removed)
+	if sizeErr != nil {
+		logger.L.Warn(fmt.Sprintf("Could not measure freed image space: %v", sizeErr))
+	} else {
+		// An image pulled concurrently can make the usage grow, which must not print as negative space.
+		images += ", freed " + units.HumanSize(float64(max(sizeBefore-sizeAfter, 0)))
+	}
 	logger.Success(fmt.Sprintf(
-		"Cleanup complete. Containers: %s | Images: removed %d",
-		strings.TrimSpace(containerOut),
-		removed,
+		"Cleanup complete. Containers: removed %d | Images: %s",
+		deletedContainers(containerOut),
+		images,
 	))
 
 	var pruned, failures []string
@@ -125,4 +138,15 @@ func pruneRuntime(executor *docker.Executor, stack string, keep []string) error 
 		return fmt.Errorf("cleanup failed on one or more swarm nodes")
 	}
 	return nil
+}
+
+// deletedContainers counts the container IDs that `docker container prune` lists.
+func deletedContainers(out string) int {
+	n := 0
+	for _, field := range strings.Fields(out) {
+		if len(field) == 64 {
+			n++
+		}
+	}
+	return n
 }

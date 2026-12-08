@@ -3,6 +3,8 @@ package docker
 import (
 	"fmt"
 	"strings"
+
+	"github.com/docker/go-units"
 )
 
 // PruneImagesKeeping removes every image that no container uses and that is not in keep, returning how many were removed.
@@ -45,4 +47,19 @@ func PruneImagesKeeping(exec *Executor, keep []string) (removed int, err error) 
 		}
 	}
 	return removed, nil
+}
+
+// ImagesDiskUsage returns the bytes that images take on disk, counting layers shared between images once.
+// Docker prints the size rounded to four significant digits, so differences below that precision are lost.
+func ImagesDiskUsage(exec *Executor) (int64, error) {
+	out, err := exec.Run("system", "df", "--format", `{{if eq .Type "Images"}}{{.Size}}{{end}}`)
+	if err != nil {
+		return 0, fmt.Errorf("measure image disk usage: %w", err)
+	}
+	out = strings.TrimSpace(out)
+	size, err := units.FromHumanSize(out)
+	if err != nil {
+		return 0, fmt.Errorf("parse image disk usage %q: %w", out, err)
+	}
+	return size, nil
 }

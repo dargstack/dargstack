@@ -120,6 +120,7 @@ case "$1 $2" in
 	;;
 "ps -aq") echo c1 ;;
 "inspect --format") echo sha256:used ;;
+"system df") echo 4.517GB ;;
 "image ls") printf 'sha256:keep\nsha256:used\nsha256:old1\nsha256:old2\nsha256:old1\n' ;;
 esac
 exit 0
@@ -158,6 +159,15 @@ func TestPruneImagesKeeping(t *testing.T) {
 		t.Fatalf("removed = %d, err = %v", removed, err)
 	}
 	wantOldRemoved(t, readLog(t, logPath))
+}
+
+func TestImagesDiskUsage(t *testing.T) {
+	dir := writeFakeKeepDocker(t, filepath.Join(t.TempDir(), "log"))
+
+	size, err := ImagesDiskUsage(&Executor{binary: filepath.Join(dir, "docker")})
+	if err != nil || size != 4_517_000_000 {
+		t.Fatalf("size = %d, err = %v", size, err)
+	}
 }
 
 func TestPruneScript(t *testing.T) {
