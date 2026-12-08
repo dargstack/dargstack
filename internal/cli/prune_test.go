@@ -30,3 +30,16 @@ func TestRunPruneSkipsDockerWhenNotConfirmed(t *testing.T) {
 		})
 	}
 }
+
+func TestDeletedContainers(t *testing.T) {
+	out := "Deleted Containers:\n" +
+		"2151e22f748f263a2b56d53a53da30bc10d6a3a6ce16379af8fbc92e43445744\n" +
+		"f06f7eb623ff697d1ff32dea832a9164ad13387926dc144b336281478ef74f53\n\n" +
+		"Total reclaimed space: 0B\n"
+	if n := deletedContainers(out); n != 2 {
+		t.Errorf("deletedContainers = %d, want 2", n)
+	}
+	if n := deletedContainers("Total reclaimed space: 0B"); n != 0 {
+		t.Errorf("deletedContainers on an empty prune = %d, want 0", n)
+	}
+}
