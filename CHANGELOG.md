@@ -1,3 +1,9 @@
+## [4.26.7](https://github.com/dargstack/dargstack/compare/v4.26.6...v4.26.7) (2026-12-08)
+
+### Bug Fixes
+
+* **prune:** report freed image space ([#185](https://github.com/dargstack/dargstack/issues/185)) ([95e62e2](https://github.com/dargstack/dargstack/commit/95e62e24652bd4ad6fc0b3abe79cc0b859b60963))
+
 ## [4.26.6](https://github.com/dargstack/dargstack/compare/v4.26.5...v4.26.6) (2026-12-07)
 
 ### Bug Fixes
