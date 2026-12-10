@@ -76,16 +76,23 @@ func DerivedConfigHashSuffixes(composeData []byte) (map[string]string, error) {
 		if !ok {
 			continue
 		}
-		data, err := os.ReadFile(path)
+		data, err := ReadDerivedConfig(path, name)
 		if err != nil {
-			data, err = readSuffixedLeftover(filepath.Dir(path), name)
-			if err != nil {
-				continue
-			}
+			continue
 		}
 		suffixes[name] = ConfigContentHash(data)
 	}
 	return suffixes, nil
+}
+
+// ReadDerivedConfig reads the derived config file at path, falling back to the single leftover <name>-<hash> file
+// a previous run left next to it.
+func ReadDerivedConfig(path, name string) ([]byte, error) {
+	data, err := os.ReadFile(path)
+	if err == nil {
+		return data, nil
+	}
+	return readSuffixedLeftover(filepath.Dir(path), name)
 }
 
 // readSuffixedLeftover reads the single leftover artifact file <dir>/<name>-<hash> from a previous run, if there is exactly one.

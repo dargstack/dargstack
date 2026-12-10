@@ -98,6 +98,35 @@ x-dargstack:
 	}
 }
 
+func TestConfigSetupFlow_ReusesLeftoverWhenSourceUnresolved(t *testing.T) {
+	dir := t.TempDir()
+	pubPath := filepath.Join(dir, "signing-key-pub.config")
+	if err := os.WriteFile(filepath.Join(dir, "signing-key-pub-1b0f178b"), []byte("pub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	composeYAML := `secrets:
+  signing-key:
+    file: ` + filepath.Join(dir, "signing-key.secret") + `
+configs:
+  signing-key-pub:
+    file: ` + pubPath + `
+x-dargstack:
+  configs:
+    signing-key-pub:
+      type: public_key
+      source: signing-key
+`
+
+	issues, err := configSetupFlow([]byte(composeYAML))
+	if err != nil {
+		t.Fatalf("configSetupFlow: %v", err)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("expected no issues when a leftover derived file exists, got %v", issues)
+	}
+}
+
 func TestConfigSetupFlow_MissingTopLevelConfigsEntry(t *testing.T) {
 	dir := t.TempDir()
 

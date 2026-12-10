@@ -54,6 +54,10 @@ func configSetupFlow(composeData []byte) ([]resource.Issue, error) {
 			continue
 		}
 		if values[name] == "" {
+			if _, err := secret.ReadDerivedConfig(configPaths[name], name); err == nil {
+				logger.L.Info(fmt.Sprintf("Derived config %s: source secret not available, reusing the existing derived file", name))
+				continue
+			}
 			issues = append(issues, resource.Issue{
 				Severity:    "warning",
 				Resource:    fmt.Sprintf("config:%s", name),
