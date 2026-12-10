@@ -1,3 +1,9 @@
+## [4.26.9](https://github.com/dargstack/dargstack/compare/v4.26.8...v4.26.9) (2026-12-10)
+
+### Bug Fixes
+
+* **config:** rotate configs declared only in the other environment ([#187](https://github.com/dargstack/dargstack/issues/187)) ([1bba14c](https://github.com/dargstack/dargstack/commit/1bba14c166936bd8307408f82040ab07422795b5))
+
 ## [4.26.8](https://github.com/dargstack/dargstack/compare/v4.26.7...v4.26.8) (2026-12-10)
 
 ### Bug Fixes
