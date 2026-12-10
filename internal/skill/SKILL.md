@@ -191,6 +191,7 @@ services:
 Optional convention around Docker's no-content-update rule (a content change with the same config name fails `docker stack deploy`): name the config `<base>-<hash>`, first 8 hex of the SHA-256 of its file content.
 Changed content gets a new name; the deploy creates the new config object and dargstack prunes the old one afterwards.
 After editing a config's content, run `dargstack config rotate <name>` (with or without the current suffix); it renames the config in the source compose files, never the content file.
+It resolves the name in the active environment's merge and falls back to the other environment's, so a production-only config such as `jobber-prod-<hash>` rotates without `-e production`.
 Only suffixed names are validated and pruned (opt-in per config); derived configs get the suffix at deploy time and keep the bare name in the repo.
 Per-environment content differences need per-environment config names; rotate warns on drift.
 

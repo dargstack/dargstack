@@ -385,6 +385,7 @@ If the source secret is unset (for example an unfilled `third_party` password), 
 Docker only allows label updates on existing config objects: a content update with the same name fails the deploy.
 dargstack works around this with an optional naming convention: a config named `<base>-<hash>` carries the first 8 hex characters of the SHA-256 of its file content, for example `prometheus-yaml-a1b2c3d4`.
 When the content changes, `dargstack config rotate <name>` recomputes the suffix and renames the config in the source compose files; the deploy then creates the new config object and dargstack prunes the old one.
+A config declared only in one environment's sources, such as a production-only one, is found from either environment.
 `dargstack validate` fails on mismatch, so a stale suffix is caught locally (no Docker needed).
 
 Only names that already carry a suffix are validated and pruned, so existing stacks are unaffected; derived configs (`x-dargstack.configs`) get the suffix at deploy time and keep the bare name in the repo.
