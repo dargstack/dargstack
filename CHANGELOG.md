@@ -1,3 +1,9 @@
+## [4.26.8](https://github.com/dargstack/dargstack/compare/v4.26.7...v4.26.8) (2026-12-10)
+
+### Bug Fixes
+
+* **config:** reuse existing derived config without warning ([#186](https://github.com/dargstack/dargstack/issues/186)) ([81121c3](https://github.com/dargstack/dargstack/commit/81121c3f13a3987c24ba2091628eb10c0a45e13e))
+
 ## [4.26.7](https://github.com/dargstack/dargstack/compare/v4.26.6...v4.26.7) (2026-12-08)
 
 ### Bug Fixes
