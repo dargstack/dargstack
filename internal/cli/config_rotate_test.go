@@ -252,3 +252,40 @@ func TestConfigRotateNotFound(t *testing.T) {
 		t.Errorf("error should name the missing config: %v", err)
 	}
 }
+
+func TestConfigRotateOtherEnvironment(t *testing.T) {
+	withTestStack(t)
+	writeRotateFixture(t)
+	prodSvcDir := filepath.Join(stackDir, "src", "production", "jobber")
+	if err := os.MkdirAll(prodSvcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	compose := `services:
+  jobber:
+    image: jobber:latest
+    configs:
+      - jobber-prod-aaaaaaaa
+configs:
+  jobber-prod-aaaaaaaa:
+    file: ./.jobber
+`
+	composePath := filepath.Join(prodSvcDir, "compose.yaml")
+	if err := os.WriteFile(composePath, []byte(compose), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	content := []byte("version: 1.4\n")
+	if err := os.WriteFile(filepath.Join(prodSvcDir, ".jobber"), content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := runConfigRotate(nil, []string{"jobber-prod"}); err != nil {
+		t.Fatalf("rotating a production-only config from development: %v", err)
+	}
+	data, err := os.ReadFile(composePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if newName := "jobber-prod-" + secret.ConfigContentHash(content); !strings.Contains(string(data), newName+":") {
+		t.Errorf("expected renamed top-level key %s in:\n%s", newName, data)
+	}
+}

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -64,21 +65,21 @@ func configBaseName(name string) string {
 func runConfigRotate(_ *cobra.Command, args []string) error {
 	name := args[0]
 
-	composeData, err := buildComposeData(isProduction())
+	configMap, err := rotateConfigMap(isProduction())
 	if err != nil {
-		return wrapWithBugHint(err)
-	}
-
-	var doc map[string]interface{}
-	if err := yaml.Unmarshal(composeData, &doc); err != nil {
-		return wrapWithBugHint(err)
-	}
-	configMap, ok := doc["configs"].(map[string]interface{})
-	if !ok {
-		return fmt.Errorf("no configs found in compose sources")
+		return err
 	}
 
 	currentName, err := resolveRotateTarget(configMap, name)
+	if errors.Is(err, errConfigNotFound) {
+		// A config declared only in the other environment's sources, such as a production-only Jobfile
+		// whose content differs from development's, is absent from this environment's merge.
+		if other, otherErr := rotateConfigMap(!isProduction()); otherErr == nil {
+			if otherName, resolveErr := resolveRotateTarget(other, name); resolveErr == nil {
+				configMap, currentName, err = other, otherName, nil
+			}
+		}
+	}
 	if err != nil {
 		return err
 	}
@@ -140,6 +141,22 @@ func runConfigRotate(_ *cobra.Command, args []string) error {
 	return nil
 }
 
+var errConfigNotFound = errors.New("config not found")
+
+// rotateConfigMap returns the top-level configs of the merged compose for the given environment.
+func rotateConfigMap(prod bool) (map[string]interface{}, error) {
+	composeData, err := buildComposeData(prod)
+	if err != nil {
+		return nil, wrapWithBugHint(err)
+	}
+	var doc map[string]interface{}
+	if err := yaml.Unmarshal(composeData, &doc); err != nil {
+		return nil, wrapWithBugHint(err)
+	}
+	configMap, _ := doc["configs"].(map[string]interface{})
+	return configMap, nil
+}
+
 // resolveRotateTarget finds the config to rotate: an exact match when name carries a suffix,
 // otherwise every config whose base name matches.
 func resolveRotateTarget(configMap map[string]interface{}, name string) (string, error) {
@@ -147,7 +164,7 @@ func resolveRotateTarget(configMap map[string]interface{}, name string) (string,
 		if _, exists := configMap[name]; exists {
 			return name, nil
 		}
-		return "", fmt.Errorf("config %q not found (available: %s)", name, strings.Join(sortedConfigNames(configMap), ", "))
+		return "", fmt.Errorf("%w: %q (available: %s)", errConfigNotFound, name, strings.Join(sortedConfigNames(configMap), ", "))
 	}
 
 	var candidates []string
@@ -158,7 +175,7 @@ func resolveRotateTarget(configMap map[string]interface{}, name string) (string,
 	}
 	switch len(candidates) {
 	case 0:
-		return "", fmt.Errorf("config %q not found (available: %s)", name, strings.Join(sortedConfigNames(configMap), ", "))
+		return "", fmt.Errorf("%w: %q (available: %s)", errConfigNotFound, name, strings.Join(sortedConfigNames(configMap), ", "))
 	case 1:
 		return candidates[0], nil
 	default:
