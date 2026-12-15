@@ -14,7 +14,7 @@ on:
 jobs:
   ghcr-cleanup:
     name: GHCR cleanup
-    uses: dargmuesli/github-actions/.github/workflows/ghcr-cleanup.yml@ad91fbdcc95c7cdcb07ff3e397b435fdae98ddd2 # 5.11.3
+    uses: dargmuesli/github-actions/.github/workflows/ghcr-cleanup.yml@03564fa089f5e088bdc242f4151f80fabccfd3d4 # 5.12.0
     permissions:
       packages: write
     with:
