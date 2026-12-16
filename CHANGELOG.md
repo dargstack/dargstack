@@ -1,3 +1,9 @@
+## [4.26.11](https://github.com/dargstack/dargstack/compare/v4.26.10...v4.26.11) (2026-12-16)
+
+### Bug Fixes
+
+* **docker:** resolve dockerfile lint findings ([#189](https://github.com/dargstack/dargstack/issues/189)) ([b8d4823](https://github.com/dargstack/dargstack/commit/b8d4823e5e681ddc1f314cd8967d36e6f5970314))
+
 ## [4.26.10](https://github.com/dargstack/dargstack/compare/v4.26.9...v4.26.10) (2026-12-14)
 
 ### Bug Fixes
