@@ -2,12 +2,16 @@ package docker
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"sync"
+	"syscall"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -157,6 +161,11 @@ func refreshSudoIfNeeded() error {
 
 // Run executes a docker CLI command and returns stdout.
 func (e *Executor) Run(args ...string) (string, error) {
+	return e.RunContext(context.Background(), args...)
+}
+
+// RunContext is Run, but terminates the command once ctx is done.
+func (e *Executor) RunContext(ctx context.Context, args ...string) (string, error) {
 	if e.useSudo {
 		if err := refreshSudoIfNeeded(); err != nil {
 			return "", fmt.Errorf("sudo authentication failed: %w", err)
@@ -165,9 +174,17 @@ func (e *Executor) Run(args ...string) (string, error) {
 	var cmd *exec.Cmd
 	if e.useSudo {
 		fullArgs := append([]string{e.binary}, args...)
-		cmd = exec.Command("sudo", fullArgs...)
+		cmd = exec.CommandContext(ctx, "sudo", fullArgs...)
 	} else {
-		cmd = exec.Command(e.binary, args...)
+		cmd = exec.CommandContext(ctx, e.binary, args...)
+	}
+	// sudo does not relay SIGKILL to docker, which would stay behind, but it relays SIGTERM.
+	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
+	cmd.WaitDelay = 10 * time.Second
+
+	var limit time.Duration
+	if deadline, ok := ctx.Deadline(); ok {
+		limit = time.Until(deadline).Round(100 * time.Millisecond)
 	}
 
 	var stdout, stderr bytes.Buffer
@@ -175,6 +192,9 @@ func (e *Executor) Run(args ...string) (string, error) {
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return "", fmt.Errorf("docker %s did not finish within %s, is the Docker daemon responsive?", strings.Join(args, " "), limit)
+		}
 		return "", fmt.Errorf("docker %s: %s\n%s", strings.Join(args, " "), err, stderr.String())
 	}
 

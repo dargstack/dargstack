@@ -3,7 +3,10 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/docker/go-units"
@@ -121,8 +124,11 @@ func pruneRuntime(executor *docker.Executor, stack string, keep []string) error 
 
 	var pruned, failures []string
 	var nodesErr error
-	_ = prompt.Spin("Cleaning up other swarm nodes", func(context.Context) error {
-		pruned, failures, nodesErr = docker.PruneOtherNodes(executor, stack, keep, otherNodesPruneTimeout)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+	_ = prompt.SpinCancelable(ctx, "Cleaning up other swarm nodes", func(ctx context.Context) error {
+		pruned, failures, nodesErr = docker.PruneOtherNodes(ctx, executor, stack, keep, otherNodesPruneTimeout)
 		return nil
 	})
 	if nodesErr != nil {
