@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -480,18 +482,20 @@ func pullImagesOnNodes(executor *docker.Executor, composeData []byte, dryRun boo
 		return nil
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	context.AfterFunc(ctx, stop)
+
 	var failures []string
 	var runErr error
-	pull := func() {
-		failures, runErr = docker.PullOnNodes(executor, cfg.Metadata.Name, targets, nodePullTimeout)
+	pull := func(ctx context.Context) error {
+		failures, runErr = docker.PullOnNodes(ctx, executor, cfg.Metadata.Name, targets, nodePullTimeout)
+		return nil
 	}
 	if verbose {
 		logger.L.Info("Pulling images on swarm nodes")
-		pull()
-	} else if err := prompt.Spin("Pulling images on swarm nodes", func(context.Context) error {
-		pull()
-		return nil
-	}); err != nil {
+		_ = pull(ctx)
+	} else if err := prompt.SpinCancelable(ctx, "Pulling images on swarm nodes", pull); err != nil {
 		return err
 	}
 	if runErr != nil {

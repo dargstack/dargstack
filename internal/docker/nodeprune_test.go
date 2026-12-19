@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"os"
 	osexec "os/exec"
 	"path/filepath"
@@ -53,7 +54,7 @@ func TestPruneOtherNodesComplete(t *testing.T) {
 	t.Setenv("DARGSTACK_TEST_NODES", testNodes)
 	t.Setenv("DARGSTACK_TEST_PS", "host2\tComplete 2 seconds ago\t")
 
-	pruned, failures, err := PruneOtherNodes(exec, "stk", []string{"a", "b"}, time.Second)
+	pruned, failures, err := PruneOtherNodes(context.Background(), exec, "stk", []string{"a", "b"}, time.Second)
 	if err != nil || len(failures) != 0 || len(pruned) != 1 || pruned[0] != "host2" {
 		t.Fatalf("pruned = %v, failures = %v, err = %v", pruned, failures, err)
 	}
@@ -75,7 +76,7 @@ func TestPruneOtherNodesFailedTask(t *testing.T) {
 	t.Setenv("DARGSTACK_TEST_NODES", testNodes)
 	t.Setenv("DARGSTACK_TEST_PS", "host2\tFailed 1 second ago\texit 1")
 
-	pruned, failures, err := PruneOtherNodes(exec, "stk", []string{"a", "b"}, time.Second)
+	pruned, failures, err := PruneOtherNodes(context.Background(), exec, "stk", []string{"a", "b"}, time.Second)
 	if err != nil || len(pruned) != 0 || len(failures) != 1 || !strings.Contains(failures[0], "host2") {
 		t.Fatalf("pruned = %v, failures = %v, err = %v", pruned, failures, err)
 	}
@@ -85,7 +86,7 @@ func TestPruneOtherNodesNoSwarm(t *testing.T) {
 	logPath := filepath.Join(t.TempDir(), "log")
 	exec := fakePruneDocker(t, logPath)
 
-	pruned, failures, err := PruneOtherNodes(exec, "stk", []string{"a", "b"}, time.Second)
+	pruned, failures, err := PruneOtherNodes(context.Background(), exec, "stk", []string{"a", "b"}, time.Second)
 	if err != nil || len(pruned) != 0 || len(failures) != 0 {
 		t.Fatalf("pruned = %v, failures = %v, err = %v", pruned, failures, err)
 	}
@@ -99,7 +100,7 @@ func TestPruneOtherNodesOnlySelf(t *testing.T) {
 	exec := fakePruneDocker(t, logPath)
 	t.Setenv("DARGSTACK_TEST_NODES", "self1\ttrue\tReady\tActive")
 
-	pruned, failures, err := PruneOtherNodes(exec, "stk", []string{"a", "b"}, time.Second)
+	pruned, failures, err := PruneOtherNodes(context.Background(), exec, "stk", []string{"a", "b"}, time.Second)
 	if err != nil || len(pruned) != 0 || len(failures) != 0 {
 		t.Fatalf("pruned = %v, failures = %v, err = %v", pruned, failures, err)
 	}

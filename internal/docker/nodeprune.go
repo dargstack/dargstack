@@ -1,6 +1,7 @@
 package docker
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -20,7 +21,7 @@ for id in $(docker image ls -aq --no-trunc | sort -u); do printf '%s\n' "$keep" 
 
 // PruneOtherNodes removes stopped containers and unused images except those in keep on every ready swarm node except the one dargstack talks to.
 // It does nothing when that node is no swarm manager, as `docker node ls` fails there.
-func PruneOtherNodes(exec *Executor, stack string, keep []string, timeout time.Duration) (pruned, failures []string, err error) {
+func PruneOtherNodes(ctx context.Context, exec *Executor, stack string, keep []string, timeout time.Duration) (pruned, failures []string, err error) {
 	out, lsErr := exec.Run("node", "ls", "--format", "{{.ID}}\t{{.Self}}\t{{.Status}}\t{{.Availability}}")
 	if lsErr != nil {
 		return nil, nil, nil
@@ -60,7 +61,7 @@ func PruneOtherNodes(exec *Executor, stack string, keep []string, timeout time.D
 	}
 	args = append(args, pruneImage, "-c", pruneScript)
 
-	results, err := runJobs(exec, pruneLabel, stack, []jobSpec{{name: name, createArgs: args}}, timeout)
+	results, err := runJobs(ctx, exec, pruneLabel, stack, []jobSpec{{name: name, createArgs: args}}, timeout)
 	if err != nil {
 		return nil, nil, err
 	}

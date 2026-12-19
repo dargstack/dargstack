@@ -125,6 +125,28 @@ func Spin(title string, action func(context.Context) error) error {
 	return spinner.New().Title(title).ActionWithErr(action).Run()
 }
 
+// SpinCancelable is Spin, but cancels the context passed to action and waits for a started action to finish when the spinner fails.
+// A raw-mode terminal turns Ctrl-C into a spinner error instead of a signal, while the action would keep running.
+func SpinCancelable(ctx context.Context, title string, action func(context.Context) error) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	started, done := make(chan struct{}), make(chan struct{})
+	err := Spin(title, func(context.Context) error {
+		close(started)
+		defer close(done)
+		return action(ctx)
+	})
+	if err != nil {
+		cancel()
+		select {
+		case <-started:
+			<-done
+		default:
+		}
+	}
+	return err
+}
+
 // Interactive reports whether a prompt can actually be answered right now.
 // It is false with --no-interaction and whenever stdin or stdout is not a terminal, which covers pipes, CI runners, and cron jobs.
 func Interactive() bool {

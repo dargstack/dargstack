@@ -1,7 +1,9 @@
 package docker
 
 import (
+	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -19,6 +21,8 @@ var (
 	pullPollInterval = 2 * time.Second
 	// pullNoTaskGrace is how long a job may stay without tasks before no node is assumed to match its constraints.
 	pullNoTaskGrace = 15 * time.Second
+	// dockerCallTimeout bounds each docker CLI call of a job, as a hung daemon would block it forever.
+	dockerCallTimeout = time.Minute
 )
 
 // maxServiceNameLen is Swarm's limit for service names.
@@ -57,12 +61,28 @@ type jobResult struct {
 }
 
 // runJobs creates the jobs, waits until each has only terminal tasks, no task after pullNoTaskGrace, or the timeout hits, and removes them again.
+// A finished job is removed right away, as Swarm keeps retrying its failed tasks until then.
 // Jobs carrying label=stack left over from an interrupted run are removed first, as they would collide on the names.
-func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.Duration) (results []*jobResult, err error) {
+// When ctx is done, the jobs are removed and an error is returned.
+func runJobs(ctx context.Context, exec *Executor, label, stack string, specs []jobSpec, timeout time.Duration) (results []*jobResult, err error) {
 	kind := strings.TrimPrefix(label, "dargstack.")
+	if ctx.Err() != nil {
+		return nil, fmt.Errorf("interrupted before creating %s jobs: %w", kind, ctx.Err())
+	}
+	// Removal must still work after ctx is done, or the jobs would be left behind.
+	run := func(ctx context.Context, args ...string) (string, error) {
+		ctx, cancel := context.WithTimeout(ctx, dockerCallTimeout)
+		defer cancel()
+		return exec.RunContext(ctx, args...)
+	}
+	rm := func(names ...string) error {
+		_, err := run(context.WithoutCancel(ctx), append([]string{"service", "rm"}, names...)...)
+		return err
+	}
+
 	filter := "label=" + label + "=" + stack
-	if out, lsErr := exec.Run("service", "ls", "--filter", filter, "-q"); lsErr == nil && out != "" {
-		if _, rmErr := exec.Run(append([]string{"service", "rm"}, strings.Fields(out)...)...); rmErr != nil {
+	if out, lsErr := run(context.WithoutCancel(ctx), "service", "ls", "--filter", filter, "-q"); lsErr == nil && out != "" {
+		if rmErr := rm(strings.Fields(out)...); rmErr != nil {
 			return nil, fmt.Errorf("remove leftover %s jobs: %w", kind, rmErr)
 		}
 	}
@@ -75,7 +95,7 @@ func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.
 	for i, spec := range specs {
 		wg.Go(func() {
 			args := append([]string{"service", "create", "--detach", "--quiet", "--name", spec.name, "--label", label + "=" + stack}, spec.createArgs...)
-			_, createErrs[i] = exec.Run(args...)
+			_, createErrs[i] = run(ctx, args...)
 			results[i] = &jobResult{created: time.Now()}
 		})
 	}
@@ -89,7 +109,7 @@ func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.
 	}
 	defer func() {
 		if len(created) > 0 {
-			_, _ = exec.Run(append([]string{"service", "rm"}, created...)...)
+			_ = rm(created...)
 		}
 	}()
 	for i, spec := range specs {
@@ -106,7 +126,10 @@ func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.
 			if r.done {
 				continue
 			}
-			out, psErr := exec.Run("service", "ps", spec.name, "--no-trunc", "--format", "{{.Node}}\t{{.CurrentState}}\t{{.Error}}")
+			out, psErr := run(ctx, "service", "ps", spec.name, "--no-trunc", "--format", "{{.Node}}\t{{.CurrentState}}\t{{.Error}}")
+			if ctx.Err() != nil {
+				return nil, fmt.Errorf("interrupted while waiting for %s jobs: %w", kind, ctx.Err())
+			}
 			if psErr != nil {
 				return nil, fmt.Errorf("inspect %s job %s: %w", kind, spec.name, psErr)
 			}
@@ -121,6 +144,9 @@ func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.
 			}
 			if r.done {
 				pending--
+				if rm(spec.name) == nil {
+					created = slices.DeleteFunc(created, func(n string) bool { return n == spec.name })
+				}
 			}
 		}
 		if pending == 0 {
@@ -132,7 +158,11 @@ func runJobs(exec *Executor, label, stack string, specs []jobSpec, timeout time.
 			}
 			break
 		}
-		time.Sleep(pullPollInterval)
+		select {
+		case <-ctx.Done():
+			return nil, fmt.Errorf("interrupted while waiting for %s jobs: %w", kind, ctx.Err())
+		case <-time.After(pullPollInterval):
+		}
 	}
 	return results, nil
 }
@@ -180,7 +210,7 @@ func parseTasks(out string) (tasks []jobTask, running []string) {
 // PullOnNodes makes every swarm node eligible for a target pull its image, by running a one-off global-job service per target.
 // A node that cannot pull makes Swarm reject the task while preparing it, which is reported as a failure.
 // Pulling through jobs lets the check run before `docker stack deploy` stops any running task.
-func PullOnNodes(exec *Executor, stack string, targets []PullTarget, timeout time.Duration) (failures []string, err error) {
+func PullOnNodes(ctx context.Context, exec *Executor, stack string, targets []PullTarget, timeout time.Duration) (failures []string, err error) {
 	if len(targets) == 0 {
 		return nil, nil
 	}
@@ -204,7 +234,7 @@ func PullOnNodes(exec *Executor, stack string, targets []PullTarget, timeout tim
 		specs[i] = jobSpec{name: pullJobName(stack, i), createArgs: append(args, t.Image)}
 	}
 
-	results, err := runJobs(exec, pullLabel, stack, specs, timeout)
+	results, err := runJobs(ctx, exec, pullLabel, stack, specs, timeout)
 	if err != nil {
 		return nil, err
 	}
