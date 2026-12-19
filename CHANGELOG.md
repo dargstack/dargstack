@@ -1,3 +1,9 @@
+## [4.26.12](https://github.com/dargstack/dargstack/compare/v4.26.11...v4.26.12) (2026-12-19)
+
+### Bug Fixes
+
+* **deploy:** stop hanging on stuck swarm jobs ([#190](https://github.com/dargstack/dargstack/issues/190)) ([d9a88a4](https://github.com/dargstack/dargstack/commit/d9a88a4bb662412d619156b82dce4e96c077b70d))
+
 ## [4.26.11](https://github.com/dargstack/dargstack/compare/v4.26.10...v4.26.11) (2026-12-16)
 
 ### Bug Fixes
