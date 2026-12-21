@@ -1,3 +1,9 @@
+## [4.26.13](https://github.com/dargstack/dargstack/compare/v4.26.12...v4.26.13) (2026-12-21)
+
+### Bug Fixes
+
+* **deps:** update module golang.org/x/crypto to v0.62.0 ([#191](https://github.com/dargstack/dargstack/issues/191)) ([a949686](https://github.com/dargstack/dargstack/commit/a9496860200818888869ed78c7721282b8de611e))
+
 ## [4.26.12](https://github.com/dargstack/dargstack/compare/v4.26.11...v4.26.12) (2026-12-19)
 
 ### Bug Fixes
